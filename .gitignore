@@ -1,0 +1,47 @@
+# Environment & secrets
+.env
+backend/.env
+*.env.local
+*.env.production
+
+# Credentials & tokens
+backend/credentials.json
+backend/token.json
+**/credentials.json
+**/token.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+backend/venv/
+
+# Database
+*.db
+backend/data/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+backend/.pytest_cache/
+backend/tests/.pytest_cache/
+
+# Alembic (keep migration files, ignore cache)
+backend/app/db/migrations/__pycache__/
+
+# Logs
+*.log

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Analyzer - Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+<nav class="bg-white shadow px-6 py-4 flex items-center justify-between">
+  <h1 class="text-xl font-bold">Email Analyzer</h1>
+  <span id="statusBadge" class="text-sm px-3 py-1 rounded-full bg-gray-200">checking...</span>
+</nav>
+
+<main class="max-w-6xl mx-auto p-6 space-y-8">
+
+  <!-- Test Analysis -->
+  <section class="bg-white rounded-xl shadow p-6">
+    <h2 class="text-lg font-semibold mb-3">Test AI Analysis</h2>
+    <div class="space-y-3">
+      <input id="subject" type="text" placeholder="Email subject" class="w-full border rounded-lg px-4 py-2 text-sm"
+        value="Nowa inwestycja przemysłowa w Katowicach">
+      <textarea id="body" rows="5" placeholder="Email body" class="w-full border rounded-lg px-4 py-2 text-sm font-mono">Dzień dobry,
+
+Zapraszamy do udziału w przetargu na budowę hali produkcyjnej w Katowicach, ul. Przemysłowa 100.
+
+Inwestor: Górnośląskie Inwestycje Sp. z o.o.
+Osoba kontaktowa: Krzysztof Wiśniewski
+Tel: +48 32 111 22 33
+Email: k.wisniewski@gsinvest.pl
+
+Termin składania ofert: 30.06.2026</textarea>
+      <button onclick="testAnalyze()" class="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm hover:bg-blue-700">Run Analysis</button>
+    </div>
+    <pre id="analysisResult" class="mt-4 bg-gray-100 rounded-lg p-4 text-sm overflow-x-auto hidden"></pre>
+  </section>
+
+  <!-- Poll -->
+  <section class="bg-white rounded-xl shadow p-6 flex items-center justify-between">
+    <div>
+      <h2 class="text-lg font-semibold">Email Polling</h2>
+      <p class="text-sm text-gray-500">Fetch unread emails from your inbox</p>
+    </div>
+    <button onclick="triggerPoll()" class="bg-green-600 text-white px-5 py-2 rounded-lg text-sm hover:bg-green-700">Poll Now</button>
+  </section>
+
+  <!-- Leads -->
+  <section class="bg-white rounded-xl shadow p-6">
+    <h2 class="text-lg font-semibold mb-3">Extracted Leads</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="bg-gray-100 text-left">
+            <th class="p-2">Investor</th>
+            <th class="p-2">City</th>
+            <th class="p-2">Type</th>
+            <th class="p-2">Priority</th>
+            <th class="p-2">Region</th>
+            <th class="p-2">Contact</th>
+            <th class="p-2">Status</th>
+          </tr>
+        </thead>
+        <tbody id="leadsBody"></tbody>
+      </table>
+      <p id="leadsEmpty" class="text-gray-400 text-center py-6">No leads yet</p>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const BASE = '/api'
+
+async function api(path, opts = {}) {
+  const res = await fetch(BASE + path, opts)
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
+}
+
+// Health
+async function checkHealth() {
+  try {
+    const h = await api('/../health')
+    document.getElementById('statusBadge').textContent = 'connected'
+    document.getElementById('statusBadge').className = 'text-sm px-3 py-1 rounded-full bg-green-100 text-green-700'
+  } catch {
+    document.getElementById('statusBadge').textContent = 'offline'
+    document.getElementById('statusBadge').className = 'text-sm px-3 py-1 rounded-full bg-red-100 text-red-700'
+  }
+}
+
+// Test analysis
+async function testAnalyze() {
+  const btn = document.querySelector('button[onclick="testAnalyze()"]')
+  btn.disabled = true; btn.textContent = 'Analyzing...'
+  const el = document.getElementById('analysisResult')
+  el.classList.remove('hidden')
+  el.textContent = 'Loading...'
+  try {
+    const data = await api('/test-analyze', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ subject: document.getElementById('subject').value, body: document.getElementById('body').value })
+    })
+    el.textContent = JSON.stringify(data, null, 2)
+  } catch (e) {
+    el.textContent = 'Error: ' + e.message
+  }
+  btn.disabled = false; btn.textContent = 'Run Analysis'
+}
+
+// Poll
+async function triggerPoll() {
+  const btn = document.querySelector('button[onclick="triggerPoll()"]')
+  btn.disabled = true; btn.textContent = 'Polling...'
+  try {
+    await api('/poll', { method: 'POST' })
+    loadLeads()
+  } catch (e) { alert('Poll failed: ' + e.message) }
+  btn.disabled = false; btn.textContent = 'Poll Now'
+}
+
+// Load leads
+async function loadLeads() {
+  try {
+    const leads = await api('/leads')
+    const tbody = document.getElementById('leadsBody')
+    const empty = document.getElementById('leadsEmpty')
+    tbody.innerHTML = ''
+    if (!leads.length) { empty.classList.remove('hidden'); return }
+    empty.classList.add('hidden')
+    leads.forEach(l => {
+      const tr = document.createElement('tr')
+      tr.className = 'border-b hover:bg-gray-50'
+      const priorityColors = { HIGH: 'text-red-600 font-semibold', MEDIUM: 'text-yellow-600 font-semibold', LOW: 'text-gray-500' }
+      tr.innerHTML = `
+        <td class="p-2">${esc(l.investor_name || '-')}</td>
+        <td class="p-2">${esc(l.city || '-')}</td>
+        <td class="p-2">${esc(l.investment_type || '-')}</td>
+        <td class="p-2 ${priorityColors[l.priority] || ''}">${esc(l.priority || '-')}</td>
+        <td class="p-2">${esc(l.assigned_region || '-')}</td>
+        <td class="p-2 text-xs">${esc(l.contact_name || '')}${l.contact_phone ? '<br>' + esc(l.contact_phone) : ''}</td>
+        <td class="p-2">${esc(l.status || '-')}</td>
+      `
+      tbody.appendChild(tr)
+    })
+  } catch (e) { console.error('load leads', e) }
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML }
+
+checkHealth()
+loadLeads()
+</script>
+</body>
+</html>
